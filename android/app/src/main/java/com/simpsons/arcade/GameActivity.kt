@@ -1,5 +1,8 @@
 package com.simpsons.arcade
 
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
@@ -81,6 +84,29 @@ class GameActivity : SDLActivity() {
 
     override fun onBackPressed() {
         if (::pad.isInitialized && pad.editing) pad.editing = false else super.onBackPressed()
+    }
+
+    /** A controller takes over: the touch overlay goes away until the screen is touched again. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        noteSource(event.source)
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        noteSource(event.source)
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (::pad.isInitialized && event.actionMasked == MotionEvent.ACTION_DOWN) pad.visibility = View.VISIBLE
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun noteSource(source: Int) {
+        if (!::pad.isInitialized || pad.editing) return
+        val gamepad = source and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD ||
+            source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK
+        if (gamepad) pad.visibility = View.GONE
     }
 
     private fun hideSystemBars() {
