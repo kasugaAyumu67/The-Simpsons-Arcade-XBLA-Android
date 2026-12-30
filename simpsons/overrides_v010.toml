@@ -1,0 +1,11 @@
+# Manual analysis fixes for The Simpsons Arcade (default.xex, title 584111FA), ReXGlue v0.10.0.
+# The functions below are the gaps the desktop analysis found (config/simpsons.toml). The setjmp/longjmp addresses
+# and the register-helper copies are NOT known for this binary yet: add them here once the analysis finds them
+# (the Earthworm Android port needed them for libjpeg's longjmp and for its second copy of the helpers).
+
+[functions]
+0x820C62A8 = { size = 0x20 }
+0x8214E57C = { size = 0x6C }
+0x82129FC4 = { size = 0x354 }
+0x82123E58 = { size = 0x284 }
+0x82140EB4 = { size = 0x1470 }

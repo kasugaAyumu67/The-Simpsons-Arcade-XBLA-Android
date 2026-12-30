@@ -1,0 +1,16 @@
+# ReXGlue v0.10.0 codegen manifest for The Simpsons Arcade on Android (XBLA 584111FA, default.xex).
+# Output: generated/v010/default, with the SDK's rexglue.cmake one level up, as in the Earthworm Android port.
+# The desktop build keeps config/simpsons.toml (its own pipeline).
+
+[project]
+name = "simpsons"
+sdk_version = "0.10.0"
+game_root = "assets"
+
+[entrypoint]
+file_path = "assets/default.xex"
+out_directory_path = "generated/v010/default"
+includes = [
+    "overrides_v010.toml",
+    "switch_tables.toml",
+]
