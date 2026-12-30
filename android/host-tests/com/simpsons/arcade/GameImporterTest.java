@@ -41,15 +41,15 @@ public final class GameImporterTest {
     // ---- tests -----------------------------------------------------------
 
     static void testRootLayout(File tmp) throws Exception {
-        byte[] xex = bytes(1234, 1);
+        byte[] xex = xexBytes(1234, 1);
         File game = new File(tmp, "root/game");
-        byte[] zip = zip(entry("default.xex", xex), entry("data0.dat", bytes(50, 2)),
+        byte[] zip = zip(entry("default.xex", xex), entry("0B/SIMPSONS.SR", bytes(50, 2)), entry("0B/SIMPSONS_FW.SR", bytes(50, 2)),
                 entry("data/sounds/a.xwb", bytes(10, 3)));
         int[] calls = {0};
         GameImporter.importZip(new ByteArrayInputStream(zip), zip.length, game,
-                (r, t, n) -> calls[0]++, xex.length, sha1(xex));
+                (r, t, n) -> calls[0]++);
         check("layout en la raíz: default.xex", new File(game, "default.xex").isFile());
-        check("layout en la raíz: data0.dat", new File(game, "data0.dat").isFile());
+        check("layout en la raíz: SIMPSONS.SR en 0B/", new File(game, "0B/SIMPSONS.SR").isFile());
         check("layout en la raíz: subcarpeta data/", new File(game, "data/sounds/a.xwb").isFile());
         check("layout en la raíz: hay progreso", calls[0] > 0);
         check("staging limpio", !new File(tmp, "root/game.import").exists());
@@ -57,22 +57,22 @@ public final class GameImporterTest {
     }
 
     static void testSingleFolderLayout(File tmp) throws Exception {
-        byte[] xex = bytes(777, 4);
+        byte[] xex = xexBytes(777, 4);
         File game = new File(tmp, "folder/game");
         byte[] zip = zip(entry("The Simpsons Arcade/default.xex", xex),
-                entry("The Simpsons Arcade/data1.dat", bytes(20, 5)));
-        GameImporter.importZip(new ByteArrayInputStream(zip), zip.length, game, null, xex.length, sha1(xex));
+                entry("The Simpsons Arcade/0B/SIMPSONS.SR", bytes(20, 5)), entry("The Simpsons Arcade/0B/SIMPSONS_FW.SR", bytes(20, 5)));
+        GameImporter.importZip(new ByteArrayInputStream(zip), zip.length, game, null);
         check("carpeta única: default.xex dentro de game", new File(game, "default.xex").isFile());
-        check("carpeta única: data1.dat dentro de game", new File(game, "data1.dat").isFile());
+        check("carpeta única: SIMPSONS.SR dentro de game", new File(game, "0B/SIMPSONS.SR").isFile());
     }
 
     static void testReplacesOldInstall(File tmp) throws Exception {
         File game = new File(tmp, "replace/game");
         game.mkdirs();
         Files.write(new File(game, "old.txt").toPath(), new byte[]{1});
-        byte[] xex = bytes(100, 6);
-        byte[] zip = zip(entry("default.xex", xex), entry("data0.dat", bytes(5, 7)));
-        GameImporter.importZip(new ByteArrayInputStream(zip), zip.length, game, null, xex.length, sha1(xex));
+        byte[] xex = xexBytes(100, 6);
+        byte[] zip = zip(entry("default.xex", xex), entry("0B/SIMPSONS.SR", bytes(5, 7)), entry("0B/SIMPSONS_FW.SR", bytes(5, 7)));
+        GameImporter.importZip(new ByteArrayInputStream(zip), zip.length, game, null);
         check("reemplazo: el archivo viejo desaparece", !new File(game, "old.txt").exists());
         check("reemplazo: el nuevo está", new File(game, "default.xex").isFile());
     }
@@ -81,16 +81,15 @@ public final class GameImporterTest {
         File game = new File(tmp, "keep/game");
         game.mkdirs();
         Files.write(new File(game, "keep.txt").toPath(), new byte[]{9});
-        byte[] zip = zip(entry("default.xex", bytes(100, 8)), entry("data0.dat", bytes(5, 9)));
-        boolean threw = expectFailure(() -> GameImporter.importZip(new ByteArrayInputStream(zip), zip.length,
-                game, null, 100, "0000000000000000000000000000000000000000"));
-        check("SHA-1 incorrecto: error", threw);
-        check("SHA-1 incorrecto: la instalación anterior se conserva", new File(game, "keep.txt").isFile());
+        byte[] zip = zip(entry("default.xex", bytes(100, 8)), entry("0B/SIMPSONS.SR", bytes(5, 9)), entry("0B/SIMPSONS_FW.SR", bytes(5, 9)));
+        boolean threw = expectFailure(() -> GameImporter.importZip(new ByteArrayInputStream(zip), zip.length, game, null));
+        check("default.xex sin magic XEX2: error", threw);
+        check("XEX2 incorrecto: la instalación anterior se conserva", new File(game, "keep.txt").isFile());
         check("SHA-1 incorrecto: staging borrado", !new File(tmp, "keep/game.import").exists());
     }
 
     static void testMissingXex(File tmp) throws Exception {
-        byte[] zip = zip(entry("data0.dat", bytes(5, 10)));
+        byte[] zip = zip(entry("0B/SIMPSONS.SR", bytes(5, 10)), entry("0B/SIMPSONS_FW.SR", bytes(5, 10)));
         File game = new File(tmp, "noxex/game");
         boolean threw = expectFailure(() -> GameImporter.importZip(new ByteArrayInputStream(zip), zip.length, game, null));
         check("sin default.xex: error", threw);
@@ -98,34 +97,33 @@ public final class GameImporterTest {
     }
 
     static void testMissingData(File tmp) throws Exception {
-        byte[] xex = bytes(100, 11);
+        byte[] xex = xexBytes(100, 11);
         byte[] zip = zip(entry("default.xex", xex));
         File game = new File(tmp, "nodata/game");
         boolean threw = expectFailure(() -> GameImporter.importZip(new ByteArrayInputStream(zip), zip.length,
-                game, null, xex.length, sha1(xex)));
+                game, null));
         check("sin data*.dat: error", threw);
     }
 
     static void testZipSlipRejected(File tmp) throws Exception {
-        byte[] zip = zip(entry("../escape.txt", bytes(3, 12)), entry("default.xex", bytes(100, 13)));
+        byte[] zip = zip(entry("../escape.txt", bytes(3, 12)), entry("default.xex", xexBytes(100, 13)));
         File game = new File(tmp, "slip/game");
-        boolean threw = expectFailure(() -> GameImporter.importZip(new ByteArrayInputStream(zip), zip.length,
-                game, null, 100, "X"));
+        boolean threw = expectFailure(() -> GameImporter.importZip(new ByteArrayInputStream(zip), zip.length, game, null));
         check("zip slip: error", threw);
         check("zip slip: no escribe fuera", !new File(tmp, "slip/escape.txt").exists()
                 && !new File(tmp, "escape.txt").exists());
     }
 
     static void testMacOsJunkIgnored(File tmp) throws Exception {
-        byte[] xex = bytes(100, 14);
+        byte[] xex = xexBytes(100, 14);
         byte[] zip = zip(entry("__MACOSX/Juego/._default.xex", bytes(4, 15)),
-                entry("Juego/default.xex", xex), entry("Juego/._data0.dat", bytes(2, 16)),
-                entry("Juego/data0.dat", bytes(5, 17)));
+                entry("Juego/default.xex", xex), entry("Juego/0B/._SIMPSONS.SR", bytes(2, 16)),
+                entry("Juego/0B/SIMPSONS.SR", bytes(5, 17)), entry("Juego/0B/SIMPSONS_FW.SR", bytes(5, 17)));
         File game = new File(tmp, "junk/game");
-        GameImporter.importZip(new ByteArrayInputStream(zip), zip.length, game, null, xex.length, sha1(xex));
+        GameImporter.importZip(new ByteArrayInputStream(zip), zip.length, game, null);
         check("basura de macOS: default.xex válido", new File(game, "default.xex").isFile());
-        check("basura de macOS: no copia ._", !new File(game, "._data0.dat").exists());
-        check("basura de macOS: data0.dat real", new File(game, "data0.dat").isFile());
+        check("basura de macOS: no copia ._", !new File(game, "0B/._SIMPSONS.SR").exists());
+        check("basura de macOS: SIMPSONS.SR real", new File(game, "0B/SIMPSONS.SR").isFile());
     }
 
     static void testNotAZip(File tmp) throws Exception {
@@ -170,6 +168,13 @@ public final class GameImporterTest {
     static byte[] bytes(int n, int seed) {
         byte[] b = new byte[n];
         for (int i = 0; i < n; i++) b[i] = (byte) (i * 31 + seed);
+        return b;
+    }
+
+    /** A fake default.xex: the real magic, then test bytes. */
+    static byte[] xexBytes(int n, int seed) {
+        byte[] b = bytes(n, seed);
+        System.arraycopy("XEX2".getBytes(StandardCharsets.US_ASCII), 0, b, 0, 4);
         return b;
     }
 

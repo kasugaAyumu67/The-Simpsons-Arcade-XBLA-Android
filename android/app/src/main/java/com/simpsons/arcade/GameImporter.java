@@ -16,7 +16,7 @@ import java.util.zip.ZipInputStream;
 
 /**
  * Installs the game from a ZIP that holds your own copy of The Simpsons Arcade (XBLA)
- * extracted: default.xex and the .SR archives at the root, or inside one top-level folder.
+ * extracted: default.xex at the root (or inside one top-level folder), with the game archives somewhere below it.
  *
  * The ZIP is extracted into a staging folder, checked, and only then moved into place.
  * If anything fails, the previous installation is kept. No Android dependencies, so it
@@ -49,13 +49,8 @@ public final class GameImporter {
         return xex.isFile() && hasXexMagic(xex) && hasData(gameDir);
     }
 
-    public static void importZip(InputStream zip, long zipSize, File gameDir, Progress progress)
-            throws IOException {
-        importZip(zip, zipSize, gameDir, progress, null);
-    }
-
     /** Same as above with the expected default.xex values (the tests use other values). */
-    static void importZip(InputStream zip, long zipSize, File gameDir, Progress progress, Object unused)
+    public static void importZip(InputStream zip, long zipSize, File gameDir, Progress progress)
             throws IOException {
         File parent = gameDir.getAbsoluteFile().getParentFile();
         String name = gameDir.getName();
@@ -159,8 +154,10 @@ public final class GameImporter {
         if (!hasXexMagic(xex)) {
             throw new ImportException("default.xex no es un XEX2: ¿es el paquete de The Simpsons Arcade?");
         }
-        if (!hasData(root)) {
-            throw new ImportException("Faltan los archivos .SR del juego junto a default.xex.");
+        java.util.List<String> missing = missingData(root);
+        if (!missing.isEmpty()) {
+            throw new ImportException("Faltan archivos del juego: " + String.join(", ", missing)
+                    + " (van en la carpeta del paquete, por ejemplo 0B/SIMPSONS.SR).");
         }
     }
 
@@ -173,14 +170,29 @@ public final class GameImporter {
         }
     }
 
-    private static boolean hasData(File dir) {
+    /** The two archives of the package (docs/binary-analysis.md). The package keeps them in a subfolder (0B/). */
+    static final String[] GAME_ARCHIVES = {"simpsons.sr", "simpsons_fw.sr"};
+
+    static boolean hasData(File dir) {
+        return missingData(dir).isEmpty();
+    }
+
+    /** Names of the archives not found anywhere under dir. */
+    static java.util.List<String> missingData(File dir) {
+        java.util.Set<String> found = new java.util.HashSet<>();
+        collectNames(dir, found, 0);
+        java.util.List<String> missing = new java.util.ArrayList<>();
+        for (String name : GAME_ARCHIVES) if (!found.contains(name)) missing.add(name);
+        return missing;
+    }
+
+    private static void collectNames(File dir, java.util.Set<String> found, int depth) {
         File[] files = dir.listFiles();
-        if (files == null) return false;
+        if (files == null || depth > 4) return;
         for (File f : files) {
-            String n = f.getName().toLowerCase(java.util.Locale.ROOT);
-            if (f.isFile() && n.endsWith(".sr")) return true;
+            if (f.isDirectory()) collectNames(f, found, depth + 1);
+            else found.add(f.getName().toLowerCase(java.util.Locale.ROOT));
         }
-        return false;
     }
 
     static String sha1(File f) throws IOException {
